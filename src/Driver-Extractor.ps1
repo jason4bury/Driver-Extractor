@@ -704,7 +704,7 @@ function Show-About {
 $script:HelpText = @'
 === Getting started
 ## What it does
-Driver Extractor takes the drivers out of driver installers (the .exe or .zip files from HP, Intel, Nvidia, Realtek and so on), and out of this PC, without running anything. Each driver is labelled with what it's for: "Printer: HP ENVY 5640 series", "Network: Intel Ethernet Connection I219-V". Saved drivers can be put on any PC with Windows' own tools, no installer needed.
+Driver Extractor takes the drivers out of driver installers (the .exe or .zip files from HP, Intel, Nvidia, Realtek and so on), and out of this PC, without running anything. Each driver is labelled with what it's for: "Network: Intel Ethernet Connection I219-V", "Sound: Realtek High Definition Audio". Saved drivers can be put on any PC with Windows' own tools, no installer needed.
 ## The three steps
 1. On the left, add where to look: driver installers, a folder of them, and this PC's own drivers.
 2. Press Find drivers. The installers are unpacked into a temporary folder and every driver in them is read and labelled.
@@ -729,7 +729,7 @@ Driver Extractor takes the drivers out of driver installers (the .exe or .zip fi
 === The drivers
 ## What the labels mean
 Each driver is named after its kind and the first device it is for, from the driver's own .inf file:
-- The kind comes from the driver's Windows class: Printer, Scanner, Network, Graphics, Sound, Bluetooth, Card reader, Chipset and system and so on.
+- The kind comes from the driver's Windows class: Scanner, Network, Graphics, Sound, Bluetooth, Card reader, Chipset and system and so on.
 - "(and 12 more)" means the driver is for other models too. Hover over a name to see them all.
 - For this PC's own drivers, the device using the driver is shown when there is one.
 ## The line under each name
@@ -740,10 +740,13 @@ Who made it, its version and date, the .inf file, whether it's for 64-bit or 32-
 - The same driver found twice is listed once.
 ## Finding drivers
 - Find a driver searches every word on a line; Clear (or Esc) empties it.
-- The Kind list shows just one kind (only the printers, say).
+- The Kind list shows just one kind (only the network drivers, say).
 - Tick all and Tick none do the drivers shown.
 
 === Saving and installing
+## Printers are left out
+Printers are best put on with the maker's full setup program, so printer drivers are never listed, and nor are the scanner and USB parts named after the same printer. A driver installer that holds a printer driver is copied whole into a Printer folder beside the sets when you save (Documents\Driver Extractor\Printer, say), ready to run on the new PC.
+
 ## Saving
 1. Tick the drivers you want and press Save ticked drivers.
 2. Give the set a name (the date is filled in).
@@ -1523,17 +1526,29 @@ function Add-Found($Info, [string]$From, $Pc) {
     $Info | Add-Member -NotePropertyName From -NotePropertyValue $From
     $Info | Add-Member -NotePropertyName AlsoIn -NotePropertyValue @()
     $Info | Add-Member -NotePropertyName Pc -NotePropertyValue $Pc
+    $Info | Add-Member -NotePropertyName Src -NotePropertyValue $script:curSrc
     $byHash[$Info.Hash] = $Info
     $byHash[$same] = $Info
     $found.Add($Info)
     return $true
 }
-function Read-Tree([string]$Folder, [string]$From, $Pc) {
-    $c = 0
-    foreach ($f in Find-DriverInfs $Folder) {
+$printers = 0
+$curSrc = ''
+$printerFiles = New-Object Collections.Generic.List[string]
+$printerNames = New-Object Collections.Generic.List[string]
+function Add-PrinterName($Info) { $m = ("$($Info.Main)" -replace '(?i)\s+series\s*$', '').Trim(); if ($m.Length -ge 6 -and -not $printerNames.Contains($m)) { $printerNames.Add($m) } }
+function Read-Tree([string]$Folder, [string]$From, $Pc, [switch]$Installer) {
+    <# Printer drivers are always left out: printers are put on with the maker's full setup program.
+       From an installer that holds a printer driver, its other parts (scanner, USB) are left out too. #>
+    $infos = @(foreach ($f in Find-DriverInfs $Folder) {
         if ($sync.Cancel) { break }
-        $i = Get-InfInfo $f.FullName
-        if ($i -and (Add-Found $i $From $Pc)) { $c++ }
+        Get-InfInfo $f.FullName
+    }) | Where-Object { $_ }
+    if ($Installer -and @($infos | Where-Object { $_.Kind -eq 'Printer' }).Count) { $script:printers += $infos.Count; return -1 }
+    $c = 0
+    foreach ($i in $infos) {
+        if ($i.Kind -eq 'Printer') { $script:printers++; Add-PrinterName $i; continue }
+        if (Add-Found $i $From $Pc) { $c++ }
     }
     return $c
 }
@@ -1548,16 +1563,20 @@ function Open-Installer([string]$File, [string]$From) {
     $has = @(Find-DriverInfs $dest | Where-Object { Get-InfInfo $_.FullName }).Count
     Expand-Nested $dest $seven 1 $sync (-not $has)
     $sync.Status = "Reading the drivers in $(Split-Path -Leaf $File) ..."
-    return @((Read-Tree $dest $From $null), '')
+    $c = Read-Tree $dest $From $null -Installer
+    if ($c -lt 0) { $printerFiles.Add($File); return @(0, 'Printer installer: copied to the Printer folder when you save', $true) }
+    return @($c, '')
 }
 foreach ($s in $data.Sources) {
     if ($sync.Cancel) { break }
+    $curSrc = $s.Path
     switch ($s.Kind) {
         'file' {
             $r = Open-Installer $s.Path (Split-Path -Leaf $s.Path)
             $report[$s.Path] = @{ Count = $r[0]; Why = $r[1] }
         }
         'folder' {
+            $before = $printers
             $sync.Status = "Reading $($s.Path) ..."
             $count = Read-Tree $s.Path (Split-Path -Leaf $s.Path) $null
             $whys = @()
@@ -1569,10 +1588,10 @@ foreach ($s in $data.Sources) {
                 if (@(Get-ChildItem -LiteralPath $f.DirectoryName -Filter '*.inf' -File -ErrorAction SilentlyContinue | Where-Object { Get-InfInfo $_.FullName }).Count) { continue }
                 $r = Open-Installer $f.FullName $f.Name
                 $count += $r[0]
-                if ($r[1]) { $whys += "$($f.Name): $($r[1])" }
+                if ($r[1] -and -not $r[2]) { $whys += "$($f.Name): $($r[1])" }
             }
             # Programs in a folder that aren't installers (a setup menu, say) are only noted in the log.
-            $report[$s.Path] = @{ Count = $count; Why = ''; Log = ($whys -join "`n"); Installers = $inst.Count }
+            $report[$s.Path] = @{ Count = $count; Why = $(if (-not $count -and $printers -gt $before) { 'Printer drivers only: left out' } else { '' }); Log = ($whys -join "`n"); Installers = $inst.Count }
         }
         'pc' {
             if (-not $data.PcExport -or -not $data.PcExport.Export -or -not (Test-Path -LiteralPath $data.PcExport.Export)) { $report[$s.Path] = @{ Count = 0; Why = 'Not copied out (no permission, or DISM failed).' }; continue }
@@ -1585,13 +1604,28 @@ foreach ($s in $data.Sources) {
                 $pc = $data.PcLabels[$leaf]
                 if (-not $pc) { $pc = $data.PcLabels["$($i.Inf.ToLowerInvariant())|$($i.Version)"] }
                 if (-not $pc) { $pc = @{ Oem = ''; Devices = @() } }
+                if ($i.Kind -eq 'Printer') { $printers++; Add-PrinterName $i; continue }
                 if (Add-Found $i 'This PC' $pc) { $count++ }
             }
             $report[$s.Path] = @{ Count = $count; Why = '' }
         }
     }
 }
-$sync.Result = @{ Found = $found.ToArray(); Report = $report }
+# A printer's other parts (its scanner and USB drivers, named after the same model) are left out with it.
+$kept = @(foreach ($i in $found) {
+    $names = @($i.Main) + @($i.Models)
+    $hit = $false
+    foreach ($p in $printerNames) { if (@($names | Where-Object { "$_".IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count) { $hit = $true; break } }
+    if ($hit) { $printers++ } else { $i }
+})
+# Each place's count, after the printer parts are left out.
+foreach ($key in @($report.Keys)) {
+    if ($report[$key].Count -gt 0) {
+        $report[$key].Count = @($kept | Where-Object { $_.Src -eq $key }).Count
+        if (-not $report[$key].Count -and -not $report[$key].Why) { $report[$key].Why = 'Printer drivers only: left out' }
+    }
+}
+$sync.Result = @{ Found = $kept; Report = $report; Printers = $printers; PrinterFiles = @($printerFiles | Select-Object -Unique) }
 '@
 
 function Start-Find {
@@ -1625,6 +1659,7 @@ function Start-FindWork {
 function Complete-Find($Sync) {
     $res = $Sync.Result
     if (-not $res) { Set-Status 'Stopped.' 'Warn'; foreach ($s in $script:Sources) { $s.Status = '' }; $script:UI.LstSources.Items.Refresh(); return }
+    $script:PrinterFiles = @($res.PrinterFiles)
     $rows = foreach ($i in $res.Found) { New-DriverRow $i }
     $script:Drivers = @($rows | Sort-Object Kind, { -not $_.Fits }, Name)
     foreach ($s in $script:Sources) {
@@ -1640,7 +1675,10 @@ function Complete-Find($Sync) {
     Show-Drivers
     $ticked = @($script:Drivers | Where-Object { $_.Use }).Count
     Write-AppLog "Find: $($script:Drivers.Count) drivers from $($script:Sources.Count) places"
-    if ($script:Drivers.Count) { Set-Status "Found $($script:Drivers.Count) driver$(if ($script:Drivers.Count -ne 1) { 's' }) ($ticked ticked). Tick the ones you want and press Save ticked drivers." 'Good' }
+    $left = $(if ($res.Printers) { " Printer drivers are left out$(if ($script:PrinterFiles.Count) { "; $($script:PrinterFiles.Count) printer installer$(if ($script:PrinterFiles.Count -ne 1) { 's are' } else { ' is' }) copied to the Printer folder when you save" })." } else { '' })
+    if ($res.Printers) { Write-AppLog "Left out $($res.Printers) printer drivers" }
+    if ($script:Drivers.Count) { Set-Status "Found $($script:Drivers.Count) driver$(if ($script:Drivers.Count -ne 1) { 's' }) ($ticked ticked).$left Tick the ones you want and press Save ticked drivers." 'Good' }
+    elseif ($res.Printers) { Set-Status "Only printer drivers were found, and those are always left out (put printers on with the maker's setup program)." 'Warn' }
     else { Set-Status 'No drivers were found. The line beside each place on the left says why.' 'Warn' }
 }
 
@@ -1700,6 +1738,20 @@ foreach ($d in $data.Items) {
     } catch { $ok = $false; $why = $_.Exception.Message; Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue }
     $done.Add(@{ Folder = $d.Folder; Saved = $ok; Why = $why })
 }
+# Printer installers go in a Printer folder beside the sets (printers are put on with the maker's setup).
+$copied = New-Object Collections.Generic.List[string]
+foreach ($p in @($data.PrinterFiles)) {
+    if ($sync.Cancel -or -not $p) { break }
+    try {
+        New-Item -ItemType Directory -Path $data.PrinterDir -Force -ErrorAction Stop | Out-Null
+        $to = Join-Path $data.PrinterDir (Split-Path -Leaf $p)
+        $from = Get-Item -LiteralPath $p -ErrorAction Stop
+        $sync.Status = "Copying $($from.Name) to the Printer folder ..."
+        if (-not ((Test-Path -LiteralPath $to) -and (Get-Item -LiteralPath $to).Length -eq $from.Length)) { Copy-Item -LiteralPath $p -Destination $to -Force -ErrorAction Stop }
+        $copied.Add($from.Name)
+    } catch { $sync.PrinterWhy = "$(Split-Path -Leaf $p): $($_.Exception.Message)" }
+}
+$sync.PrinterCopied = $copied.ToArray()
 $sync.Result = $done.ToArray()
 '@
 
@@ -1728,7 +1780,7 @@ function Start-Save {
         @{ Row = $d; Folder = $folder; Name = $d.Name; InfPath = $d.InfPath; Files = @($d.Files); WholeFolder = $d.WholeFolder }
     }
     $script:SavePlan = @{ Dest = $dest; Plan = @($plan) }
-    $data = @{ Dest = $dest; Items = @($plan | ForEach-Object { @{ Folder = $_.Folder; Name = $_.Name; InfPath = $_.InfPath; Files = $_.Files; WholeFolder = $_.WholeFolder } }) }
+    $data = @{ Dest = $dest; PrinterDir = (Join-Path $root 'Printer'); PrinterFiles = @($script:PrinterFiles); Items = @($plan | ForEach-Object { @{ Folder = $_.Folder; Name = $_.Name; InfPath = $_.InfPath; Files = $_.Files; WholeFolder = $_.WholeFolder } }) }
     Start-Work $script:SaveBody $data "Saving $($items.Count) drivers to $dest ..." { param($Sync) Complete-Save $Sync }
 }
 
@@ -1798,7 +1850,10 @@ Or in Device Manager: right-click the device, Update driver, Browse my computer,
     Write-AppLog "Saved $ok drivers to $($plan.Dest) ($($failed.Count) failed)"
     foreach ($f in $failed) { Write-AppLog "  not saved: $f" }
     $msg = "Saved $ok driver$(if ($ok -ne 1) { 's' }) to:`n$($plan.Dest)`n`nTo put them on a PC, double-click Install these drivers.cmd in there."
-    if ($failed.Count) { $msg += "`n`n$($failed.Count) couldn't be saved:`n" + (($failed | Select-Object -First 6) -join "`n") }
+    $pc = @($Sync.PrinterCopied | Where-Object { $_ })
+    if ($pc.Count) { $msg += "`n`nPrinter installer$(if ($pc.Count -ne 1) { 's' }) copied to $(Join-Path (Split-Path -Parent $plan.Dest) 'Printer'):`n  " + ($pc -join "`n  "); Write-AppLog "Copied printer installers: $($pc -join ', ')" }
+    if ($Sync.PrinterWhy) { $msg += "`n`nA printer installer couldn't be copied: $($Sync.PrinterWhy)"; Write-AppLog "Printer installer not copied: $($Sync.PrinterWhy)" }
+    if ($failed.Count) { $msg +="`n`n$($failed.Count) couldn't be saved:`n" + (($failed | Select-Object -First 6) -join "`n") }
     if (Show-AppMessage $msg 'Saved' 'Open the folder' 'Close') { Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$($plan.Dest)`"" }
     Set-Status "Saved $ok driver$(if ($ok -ne 1) { 's' }) to $($plan.Dest)$(if ($failed.Count) { ", $($failed.Count) not saved (see the log)" })." $(if ($failed.Count) { 'Warn' } else { 'Good' })
 }

@@ -14,6 +14,7 @@ First release.
 - Installers are unpacked with 7-Zip and Windows' own tools, a few levels deep, including the cabs packed inside WiX "Burn" bundles. Get 7-Zip button (winget) and Choose 7z.exe....
 - This PC's drivers are copied out with DISM (one permission prompt) and named after the devices using them.
 - Every driver is labelled from its .inf: kind, devices, maker, version, date, 64-bit or 32-bit. The same driver found twice is listed once; ones that won't install here or are missing files aren't ticked.
+- Printer drivers, and the scanner and USB parts of the same printer, are always left out; printer installers are copied into a Printer folder beside the sets instead.
 - Saving a set keeps only the files each .inf needs, plus drivers.csv (Excel-safe), drivers.json (Driver Backup's format), Install these drivers.cmd and How to install.txt.
 - Find box with Clear, Kind filter, Tick all / none, drag and drop, Stop.
 - Light and dark looks, paged Help and an About box.

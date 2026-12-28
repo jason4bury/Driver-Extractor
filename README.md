@@ -15,14 +15,15 @@ Driver Extractor is a PowerShell/WPF tool that unpacks the drivers from driver i
 - **Driver installers**: `.exe`, `.zip`, `.cab`, `.msi` and `.7z`, opened with 7-Zip and Windows' own tools. Installers inside installers, cabs, Windows Installer packages and the cabs packed inside WiX "Burn" bundles (such as Intel's) are opened too, a few levels deep. Nothing is ever run or installed.
 - **Folders**: the drivers in a folder and its subfolders, and the drivers inside any installers there. Nothing is written to the folder.
 - **This PC's drivers**: every driver from other companies, copied out with Windows' DISM tool (one permission prompt) and named after the device using it.
-- **Labelled from the driver itself**: each `.inf` is read for its kind (Printer, Scanner, Network, Graphics, Sound, Card reader, Chipset and system ...), the devices it's for, maker, version, date and whether it's for 64-bit or 32-bit Windows. For example *Printer: HP ENVY 5640 series* or *Network: Intel(R) Ethernet Connection I219-V (and 39 more)*.
+- **Labelled from the driver itself**: each `.inf` is read for its kind (Network, Graphics, Sound, Bluetooth, Card reader, Chipset and system ...), the devices it's for, maker, version, date and whether it's for 64-bit or 32-bit Windows. For example *Card reader: Realtek PCIE CardReader* or *Network: Intel(R) Ethernet Connection I219-V (and 39 more)*.
 - **Only what's needed**: for each driver, the `.inf`, its catalog and only the files the `.inf` asks for are saved, not the setup programs around them. The same driver found twice is listed once; drivers that won't install here (32-bit only) or are missing files aren't ticked.
+- **Printers are left out**: printers are best put on with the maker's full setup program, so printer drivers (and the scanner and USB parts named after the same printer) are never listed. A driver installer that holds a printer driver is copied whole into a `Printer` folder beside the sets when you save.
 - **Saved as a set**: one folder per driver, `drivers.csv` (opens right in Excel), `drivers.json` (the same list Driver Backup writes, so Driver Backup and other tools can read it), **Install these drivers.cmd** and `How to install.txt`.
 - Find box (with Clear), a Kind filter, drag and drop, and a Get 7-Zip button. Light and dark looks, Help and an About box.
 
 ## 🖼️ Screenshots
 
-![Driver Extractor: drivers found in a printer and a network installer](docs/screenshots/main-window.png)
+![Driver Extractor: drivers found in network, card reader and touchpad installers](docs/screenshots/main-window.png)
 
 ## 📋 Requirements
 
