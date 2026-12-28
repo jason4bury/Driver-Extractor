@@ -1,0 +1,21 @@
+{
+  "AppName": "Driver Extractor",
+  "EntryScript": "src\\Driver-Extractor.ps1",
+  "Icon": "assets\\Driver-Extractor.ico",
+  "Side": "Home",
+  "Description": "PowerShell/WPF tool for extracting and labelling Windows drivers",
+  "RequireAdmin": false,
+  "Release": {
+    "Files": {
+      "Driver-Extractor.ps1": "src\\Driver-Extractor.ps1",
+      "New-DriverExtractorShortcut.ps1": "src\\New-DriverExtractorShortcut.ps1",
+      "Driver Extractor.cmd": "release\\Driver Extractor.cmd",
+      "assets\\Driver-Extractor.ico": "assets\\Driver-Extractor.ico",
+      "assets\\Driver-Extractor.png": "assets\\Driver-Extractor.png",
+      "README.md": "README.md",
+      "CHANGELOG.md": "CHANGELOG.md",
+      "LICENSE": "LICENSE"
+    },
+    "Shortcut": "New-DriverExtractorShortcut.ps1"
+  }
+}
