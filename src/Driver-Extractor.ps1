@@ -32,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Driver Extractor v<version>".
 $script:AppName     = 'Driver Extractor'
-$script:AppVersion  = '1.00'
+$script:AppVersion  = '1.01'
 $script:Description = 'PowerShell/WPF tool for extracting and labelling Windows drivers'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Driver-Extractor'
@@ -766,6 +766,8 @@ Printers are best put on with the maker's full setup program, so printer drivers
 Copying out this PC's drivers needs administrator rights, so Windows asks for permission once when Find drivers starts. They are the same drivers Driver Backup keeps, now labelled and saved in the same kind of set.
 ## Look
 The Look button switches between Light, Dark and the same as Windows, from the next start.
+## Opening Help
+Press F1 (or the Help button) to open this Help.
 '@
 
 function Show-Help {
@@ -1901,7 +1903,7 @@ STYLES
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="BtnStop" Content="Stop" Style="{StaticResource Small}" Visibility="Collapsed" Margin="0,0,14,0"/>
           <Button x:Name="BtnLook" Style="{StaticResource Small}"/>
-          <Button x:Name="BtnHelp" Content="Help" Style="{StaticResource Small}"/>
+          <Button x:Name="BtnHelp" Content="Help" ToolTip="Help (F1)" Style="{StaticResource Small}"/>
           <Button x:Name="BtnAbout" Content="About" Style="{StaticResource Small}" Margin="0"/>
         </StackPanel>
         <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{Soft}" Margin="0,0,16,0"/>
@@ -2110,6 +2112,7 @@ try {
         Set-Status 'Look saved. It is used the next time the app starts.'
     })
     $ui.BtnHelp.Add_Click({ Show-Help })
+    $window.Add_PreviewKeyDown({ param($s, $e) if ($e.Key -eq 'F1') { $e.Handled = $true; Show-Help } })
     $ui.BtnAbout.Add_Click({ Show-About -Owner $window })
     $ui.BtnStop.Add_Click({ if ($script:Work -and $script:Work.Sync) { $script:Work.Sync.Cancel = $true; Set-Status 'Stopping after this step ...' 'Warn' } })
 
